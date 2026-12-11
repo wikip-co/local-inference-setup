@@ -1,0 +1,20 @@
+[Unit]
+Description=Local MedGemma 2 26B-A4B Q8_0 inference (llama.cpp b12774 Vulkan, port 8082, on demand)
+After=network.target
+Conflicts=research-llm.service inkling-llm.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+ExecStart=%h/.local/opt/llama.cpp/llama-b12774-vulkan/llama-b12774/llama-server \
+  -m %h/Models/MedGemma-2-26B-GGUF/medgemma-2-26B-A4B-it-Q8_0.gguf \
+  --alias medgemma-2-26b \
+  --host 127.0.0.1 --port 8082 \
+  -ngl 99 -c 262144 -np 1 -fa on -ctk q8_0 -ctv q8_0 \
+  --jinja --reasoning off -ub 512 -t 4
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target
