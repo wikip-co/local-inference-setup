@@ -128,4 +128,21 @@ systemctl --user stop nemotron-decision.service
 
 The health endpoint becomes available after warmup. AOTriton is enabled. The unit caps host memory at 24 GiB and disables swap. Device memory needs separate monitoring. The adapter processes one request at a time, limits the body to 65,536 bytes and requires instructions for each of one to eight questions. The default gives each question its own read. A shared read requires an explicit request and limits the JSON state to 900 characters. Check the December 15 comparison in the pipeline evaluation notes before changing layouts or thresholds.
 
-The December 15 stress test found substantial load-time variance after model changes. With Qwen previously resident, a 120-second readiness limit expired. The revised unit allows 300 seconds with a 290-second health loop, places weights on device 0, disables parallel tensor loading and opens its socket only after warmup. One measured start still took about 110 seconds. Host memory charged to the unit briefly reached 21.3 GiB even though the serving process used roughly 1.2 GiB RSS during the benchmark. Avoid starting this model for just a handful of decisions. Test changes with the local comparison harness and separate sessions for each backend.
+The December 15 stress test found substantial load-time variance after model changes. With Qwen previously resident, a 120-second readiness limit expired. The revised unit allows 300 seconds with a 290-second health loop, places weights on device 0, disables parallel tensor loading and opens its socket only after warmup. Test changes with the local comparison harness and separate sessions for each backend.
+
+### Diagnosing slow starts on Btrfs
+
+On the test machine, a cold start of the 16.98 GB BF16 checkpoint took 178.29 seconds and read 96.65 GB from the NVMe device. After rewriting the same four shards without compression, it took 15.20 seconds and read 17.79 GB. With another 10 GiB allocated on the host it took 28.29 seconds and read 17.77 GB. Each is one observation through service readiness, including warmup. All three used the same encrypted mapping and began with zero resident weight pages. The device counters include other system activity. The unit briefly reached 22.8 GiB of charged memory on the faster start, including file cache. Process RSS alone misses this peak.
+
+On Btrfs, inspect the directory policy, extent flags and cached bytes separately before timing a start.
+
+```bash
+weights="$HOME/Models/Nemotron-3.5-Decision-8B-BF16"
+lsattr -d "$weights"
+for shard in "$weights"/*.safetensors; do
+    filefrag -v "$shard" | awk -v path="$shard" '/encoded/ {n++} END {print path, n+0, "encoded extents"}'
+done
+fincore -b -o RES,SIZE,FILE "$weights"/*.safetensors
+```
+
+Set `chattr +m` on the destination directory **before** downloading new weights. Moving existing files into it can preserve compressed extents. For existing shards, stop the model, allow space for a second copy and copy one file at a time with `cp --reflink=never` into a fresh file in the same directory. Verify its size, SHA-256, permissions and zero encoded extents before atomic replacement. Preserve the model configuration and attribution files. Keep the service offline until every shard passes. Use a file-specific cache release in a controlled benchmark and confirm residency again. Avoid dropping the system cache.
