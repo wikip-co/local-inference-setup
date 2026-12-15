@@ -8,7 +8,7 @@ Type=simple
 Environment=TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 HF_DEACTIVATE_ASYNC_LOAD=1 HF_HUB_OFFLINE=1 PYTHONNOUSERSITE=1
 ExecStart=%h/Tools/nemotron-decision/venv/bin/python %h/Tools/nemotron-decision/nemotron-server.py %h/Models/Nemotron-3.5-Decision-8B-BF16
 ExecStartPost=%h/Tools/nemotron-decision/wait-ready.sh
-TimeoutStartSec=180
+TimeoutStartSec=300
 TimeoutStopSec=35
 MemoryMax=24G
 MemorySwapMax=0
