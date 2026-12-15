@@ -113,3 +113,19 @@ journalctl --user -u research-llm -f    # Follow server logs
 ## License
 
 MIT
+
+## Nemotron Decision on demand
+
+The additional user unit serves local classification requests at `127.0.0.1:8095/v1/systemone`. It requires the preinstalled ROCm PyTorch, Accelerate and Transformers environment in `~/Tools/nemotron-decision/venv` and the reviewed BF16 checkpoint in `~/Models/Nemotron-3.5-Decision-8B-BF16`. It executes the checkpoint's custom Python offline. Keep its NOTICE and attribution files with the weights. This repository contains neither the weights nor that code.
+
+Run `scripts/install-nemotron.sh` to install the adapter, readiness check and unit. This does not enable boot startup. The service conflicts with Qwen, both Clef units, Inkling and MedGemma. Starting a conflicting unit by hand can stop an active one. Check the units and any manually launched servers before starting. Only use an idle GPU.
+
+```bash
+systemctl --user start nemotron-decision.service
+curl --noproxy '*' -fsS http://127.0.0.1:8095/health
+systemctl --user stop nemotron-decision.service
+```
+
+The health endpoint becomes available after warmup. AOTriton is enabled. The unit caps host memory at 24 GiB and disables swap. Device memory needs separate monitoring. The adapter processes one request at a time, limits the body to 65,536 bytes and requires instructions for each of one to eight questions. The default gives each question its own read. A shared read requires an explicit request and limits the JSON state to 900 characters. Check the December 15 comparison in the pipeline evaluation notes before changing layouts or thresholds.
+
+The December 15 stress test found substantial load-time variance after model changes. With Qwen previously resident, a 120-second readiness limit expired. The revised unit allows 180 seconds, places weights on device 0, disables parallel tensor loading and opens its socket only after warmup. One measured start still took about 108 seconds. Host memory charged to the unit briefly reached 21.3 GiB even though the serving process used roughly 1.2 GiB RSS during the benchmark. Avoid starting this model for just a handful of decisions. Test changes with the local comparison harness and separate sessions for each backend.
